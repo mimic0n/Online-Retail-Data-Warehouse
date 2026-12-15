@@ -17,3 +17,29 @@ Rows Read = SUM(etl_batch[rows_read])
 Rows Valid = SUM(etl_batch[rows_valid])
 
 Rows Rejected = SUM(etl_batch[rows_rejected])
+
+// ============================================================================
+// What-If Simulation & Risk Measures (DIKW Layer 3 - Knowledge)
+// Create 3 Numeric Range Parameters in Power BI Desktop (Modeling -> New parameter):
+//   1. 'Param Cancel Reduction %' : GENERATESERIES(0, 0.50, 0.05)  (default 0.25)
+//   2. 'Param EU Growth %'        : GENERATESERIES(0, 0.50, 0.05)  (default 0.20)
+//   3. 'Param AOV Lift %'         : GENERATESERIES(0, 0.20, 0.01)  (default 0.05)
+// ============================================================================
+
+Cancel Rate % = DIVIDE([Cancel Adjust Amount], [Sales Revenue], 0)
+
+EU Core 4 Sales = COALESCE(CALCULATE([Sales Revenue], dim_country[country] IN {"EIRE", "Netherlands", "Germany", "France"}), 0)
+
+Top 2 VIP Sales = COALESCE(CALCULATE([Sales Revenue], dim_customer[customer_id] IN {"18102", "14646"}), 0)
+
+What-If Cancel Reduction Impact = [Cancel Adjust Amount] * SELECTEDVALUE('Param Cancel Reduction %'[Param Cancel Reduction %], 0)
+
+What-If EU Growth Impact = [EU Core 4 Sales] * SELECTEDVALUE('Param EU Growth %'[Param EU Growth %], 0)
+
+What-If AOV Lift Impact = [Sales Revenue] * SELECTEDVALUE('Param AOV Lift %'[Param AOV Lift %], 0)
+
+What-If Projected Adjusted Revenue = [Adjusted Revenue] + [What-If Cancel Reduction Impact] + [What-If EU Growth Impact] + [What-If AOV Lift Impact]
+
+What-If Delta vs Baseline = [What-If Projected Adjusted Revenue] - [Adjusted Revenue]
+
+What-If Stress Test Lose Top 2 VIP = [Adjusted Revenue] - [Top 2 VIP Sales]

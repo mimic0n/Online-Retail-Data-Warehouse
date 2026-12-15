@@ -32,6 +32,8 @@ python -m etl.run_etl --sheet 'Year 2010-2011'
 python -m etl.run_etl --single-batch   # dùng database trống khác để so sánh
 python -m etl.profile                # lập hồ sơ trực tiếp Excel, không cần database
 python -m etl.benchmark              # Q1–Q5 và KPI, 5 lần EXPLAIN mỗi truy vấn
+python -m analysis.mining --source-mode db --write-db   # RFM, Market Basket, Anomaly Detection từ DW
+python -m analysis.mining --source-mode xlsx            # chạy Data Mining trực tiếp trên Excel
 ```
 
 Nguồn mặc định có thể thay bằng `--source path.xlsx`. `--chunk-size` mặc định 50.000; `--sheet` vẫn giữ số dòng toàn cục bằng cách duyệt sheet trước. `--single-batch` và `--sheet` không dùng chung. Bộ đọc XLSX streaming dùng thư viện chuẩn để không giữ cả triệu dòng trong RAM; không cần bản CSV trung gian. Workbook yêu cầu đúng tám tên cột trong kế hoạch. Không dịch năm tự động.
@@ -56,12 +58,23 @@ COPY theo khối vào bảng tạm, rồi JOIN dimension và INSERT ON CONFLICT.
 
 `python -m etl.benchmark` xuất CSV kết quả cùng thời gian trung vị, execution plans, phiên bản PostgreSQL và chỉ mục vào `docs/results/`. Bổ sung RAM, ổ đĩa và model CPU thực tế khi đưa vào báo cáo; công cụ chưa tự thu thập đủ phần cứng.
 
-Xem [hướng dẫn Power BI](powerbi/README.md), [measures DAX](powerbi/measures.dax) và [nguồn Power Query](powerbi/source.pq). Mở [retail.pbix](powerbi/retail.pbix) trong Power BI Desktop. Mười thẻ tổng quan khớp với PostgreSQL ở độ chính xác hiển thị. Bảng sản phẩm có chênh lệch theo cách nhóm mã hoa/thường. [Kết quả đối chiếu ba trang](docs/report/BAO_CAO_TRIEN_KHAI.md#đối-chiếu-power-bi). Tổng lịch sử batch bao gồm các lần đọc lại, khác số dòng fact duy nhất.
+Xem [hướng dẫn Power BI](powerbi/README.md), [measures DAX](powerbi/measures.dax) (gồm KPI chuẩn và các measure mô phỏng **What-if**) và [nguồn Power Query](powerbi/source.pq). Mở [retail.pbix](powerbi/retail.pbix) trong Power BI Desktop. Mười thẻ tổng quan khớp với PostgreSQL ở độ chính xác hiển thị. Bảng sản phẩm có chênh lệch theo cách nhóm mã hoa/thường. [Kết quả đối chiếu ba trang](docs/report/BAO_CAO_TRIEN_KHAI.md#đối-chiếu-power-bi) ([Sales_Over_View.png](powerbi/Sales_Over_View.png), [Product_And_Customer.png](powerbi/Product_And_Customer.png), [Data_and_loading_process.png](powerbi/Data_and_loading_process.png)). Tổng lịch sử batch bao gồm các lần đọc lại, khác số dòng fact duy nhất.
+
+## Phân tích DIKW, Data Mining và What-if
+
+Báo cáo phân tích dữ liệu theo mô hình 4 tầng **Data → Information (OLAP) → Knowledge (Data Mining & What-if) → Decisions** nằm tại [analysis/README.md](analysis/README.md).
+
+- [analysis/mining.py](analysis/mining.py): Chạy bằng Python chuẩn (không cần thư viện ngoài), đọc từ `dw.fact_sales` (`--source-mode db`, tùy chọn `--write-db` ghi ra schema `analytics`) hoặc trực tiếp từ workbook (`--source-mode xlsx`).
+- **RFM Segmentation** ([rfm_segments.csv](analysis/results/rfm_segments.csv)): Phân khúc 5.878 khách hàng có mã; nhóm **Champions** (21,98% khách) đóng góp **68,12%** doanh thu nhóm có mã, nhóm **At Risk** (1.074 khách) đại diện **1,98 triệu GBP** cần tái kích hoạt.
+- **Market Basket Analysis** ([market_basket_rules.csv](analysis/results/market_basket_rules.csv)): 522 luật kết hợp trên 39.519 giỏ hàng vật lý (đã loại mã phí/thủ công), nổi bật các bộ sản phẩm có **Lift > 40** và **Confidence 76%–84%**.
+- **Anomaly Detection** ([anomaly_invoices.csv](analysis/results/anomaly_invoices.csv)): Phát hiện 323 hóa đơn bán và 28 hóa đơn hủy bất thường (`Z >= 3.0`), giải mã 3 cặp đơn đặt nhầm – hủy ngay trong 3–16 phút (`581483`/`C581484`, `541431`/`C541433`, `556444`/`C556445`).
+- **What-if Simulation**: 9 measure DAX bổ sung trong [powerbi/measures.dax](powerbi/measures.dax) cho phép mô phỏng tác động giảm hủy đơn, tăng trưởng 4 thị trường EU ngoài UK, tăng AOV và stress-test mất Top 2 VIP.
+- Sơ đồ lược đồ hình sao tại [docs/luoc-do-hinh-sao.svg](docs/luoc-do-hinh-sao.svg); tóm tắt kết quả khai phá tại [analysis/results/mining_summary.json](analysis/results/mining_summary.json).
 
 ## Kiểm tra
 
 ```bash
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -v   # gồm test_etl.py và test_mining.py
 python -m tests.check_postgres
 python -m tests.check_full_postgres
 ```
